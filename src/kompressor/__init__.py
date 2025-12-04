@@ -1,3 +1,5 @@
 from .cli import kompressor
 
-kompressor()
+# Only run kompressor when executed as a script
+if __name__ == "__main__":
+    kompressor()

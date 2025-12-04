@@ -107,7 +107,6 @@ def trim_image(image: Path, trim: dict[str, int]) -> tuple[int, int]:
 def strip_exif(image: Path) -> bool:
     cmd = ["exiftool", "-overwrite_original_in_place", "-all=", str(image)]
     result = subprocess.run(cmd, capture_output=True, text=True)
-    print(result.stdout)
     metadata_removed = False
     if "1 image files updated" in result.stdout:
         metadata_removed = True
@@ -139,7 +138,7 @@ class Compress:
         self.dest_extra_name: str = ""
         self.source_extra_name: str = ""
         self.size: tuple[int, int] = (0, 0)
-        self.convert: str | None = ""
+        self.convert: str | None = None
         self.trim: dict[str, int] = {}
         self.strip_exif: bool = False
         self.slugify: bool = False
@@ -204,11 +203,12 @@ class Compress:
             '--overwrite',
         ]
         # fmt: on
+        self.run_cmd(cmd)
 
     @staticmethod
     def run_cmd(cmd: list[str]) -> None:
         cmd = [str(i) for i in cmd]
-        subprocess.run(cmd, capture_output=True)
+        subprocess.run(cmd, capture_output=True, check=True)
 
     def create_new_name(self, dest_dir: Path, suffix: str) -> Path:
         name = self.source_image
@@ -219,9 +219,9 @@ class Compress:
         new_name = Path(name.parent, dest_dir, base_name)
         return new_name
 
-    def make_filenames(self, output_dir: Path) -> tuple[Path, Path]:
+    def make_filenames(self, output_dir: Path) -> tuple[Path, Path | None]:
         """Create new file names for the destination and new source name."""
-        source_new_name: Path = None
+        source_new_name: Path | None = None
         # dest_name: Path = None
         source_name = self.source_image
         if self.source_extra_name:
@@ -230,7 +230,7 @@ class Compress:
         dest_name = self.create_new_name(output_dir, self.dest_extra_name)
         return dest_name, source_new_name
 
-    def copy_move(self, dest_name: Path, source_new_name: Path) -> None:
+    def copy_move(self, dest_name: Path, source_new_name: Path | None) -> None:
         try:
             if source_new_name and dest_name:
                 self.source_image.rename(source_new_name)

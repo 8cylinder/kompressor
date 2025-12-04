@@ -29,7 +29,7 @@ def get_files(ctx: Any, param: Any, value: str) -> list[pathlib.Path] | str:
             if not image_file.exists():
                 raise click.BadParameter(f"File '{image_file}' does not exist.")
             if not image_file.is_file():
-                raise click.BadParameter(f"File '{image_file}' must be a dir.")
+                raise click.BadParameter(f"File '{image_file}' must be a file.")
             images.append(image_file.absolute())
         return images
     else:
@@ -341,9 +341,11 @@ def display_info(
             exif_status = [
                 # exif status
                 BAR,
-                click.style("Y", fg="bright_green")
-                if image_data.exif_stripped
-                else click.style("N", fg="bright_yellow"),
+                (
+                    click.style("Y", fg="bright_green")
+                    if image_data.exif_stripped
+                    else click.style("N", fg="bright_yellow")
+                ),
             ]
         text = text + compressed_sizes + exif_status
 
