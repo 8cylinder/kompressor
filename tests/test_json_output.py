@@ -1,12 +1,14 @@
 """Tests for JSON output validation."""
 
-import pytest
 import json
 from pathlib import Path
-from PIL import Image
 from unittest.mock import Mock, patch
+
+import pytest
 from click.testing import CliRunner
-from kompressor.cli import kompressor, image_data_2_json
+from PIL import Image
+
+from kompressor.cli import image_data_2_json, kompressor
 from kompressor.kompressor import ImageData
 
 

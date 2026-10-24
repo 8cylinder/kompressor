@@ -1,14 +1,14 @@
 """Edge case tests for kompressor."""
 
-import pytest
-import shutil
 from pathlib import Path
-from PIL import Image
 from unittest.mock import Mock, patch
-from click.testing import CliRunner
-from kompressor.cli import kompressor
-from kompressor.kompressor import Compress, get_files_by_extension
 
+import pytest
+from click.testing import CliRunner
+from PIL import Image
+
+from kompressor.cli import kompressor
+from kompressor.kompressor import Compress
 
 # ============================================================================
 # Image Edge Cases

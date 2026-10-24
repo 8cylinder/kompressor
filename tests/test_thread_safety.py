@@ -1,12 +1,12 @@
 """Thread safety and concurrency tests."""
 
-import pytest
-from pathlib import Path
-from PIL import Image
-from unittest.mock import Mock, patch
-from click.testing import CliRunner
-from kompressor.cli import kompressor
 import concurrent.futures
+from unittest.mock import Mock, patch
+
+from click.testing import CliRunner
+from PIL import Image
+
+from kompressor.cli import kompressor
 
 
 def test_parallel_images_same_output_dir(tmp_path):
@@ -163,19 +163,36 @@ def test_thread_pool_respects_max_workers(tmp_path):
 
     output_dir = tmp_path / "output"
 
+    def completed_future() -> concurrent.futures.Future[Mock]:
+        future: concurrent.futures.Future[Mock] = concurrent.futures.Future()
+        future.set_result(
+            Mock(
+                source_image=images[0],
+                compressed_image=output_dir / "test.png",
+                original_size=1000,
+                compressed_size=500,
+                original_dimension=(100, 100),
+                compressed_dimension=None,
+                exif_stripped=False,
+            )
+        )
+        return future
+
     with patch("concurrent.futures.ThreadPoolExecutor") as mock_executor:
         # Create a mock context manager
         mock_executor_instance = Mock()
         mock_executor_instance.__enter__ = Mock(return_value=mock_executor_instance)
         mock_executor_instance.__exit__ = Mock(return_value=False)
-        mock_executor_instance.submit = Mock(return_value=concurrent.futures.Future())
+        mock_executor_instance.submit = Mock(
+            side_effect=lambda *a, **k: completed_future()
+        )
         mock_executor.return_value = mock_executor_instance
 
         # Mock the futures to avoid actual execution
         with patch("kompressor.cli.Compress"):
             runner = CliRunner()
             # Only pass first 5 images to keep test fast
-            result = runner.invoke(
+            runner.invoke(
                 kompressor,
                 [str(img) for img in images[:5]] + ["-o", str(output_dir)],
             )

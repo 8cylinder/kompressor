@@ -7,8 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Kompressor is a Python CLI tool for compressing, converting, resizing, trimming, and slugifying images. It supports PNG, JPEG, WebP, and AVIF formats and wraps external command-line tools (pngquant, jpegoptim, cwebp, avif, exiftool) to perform the actual compression.
 
 ## Development guidelines
-- run mypy after each task to ensure type hint correctness
-- run black afte each task to have properly formatted code
+- run `make check` after each task (ruff format/lint, ty, pytest)
 - don't use emojis in any generated documents
 
 ## Development Commands
@@ -43,15 +42,23 @@ pipx install ./dist/kompressor-XXXXX-py3-none-any.whl
 ```
 
 ### Testing
-Currently there are no tests in the repository. If adding tests, use pytest (already in dev dependencies):
+Tests live in `tests/` and use pytest:
 ```bash
 uv run pytest
+# or run everything: format check, lint, types, and tests
+make check
+```
+
+### Formatting and Linting
+```bash
+make fmt    # uv run ruff format .
+make lint   # uv run ruff check --fix .
 ```
 
 ### Type Checking
 ```bash
-# Run mypy for type checking (mypy is in dev dependencies)
-uv run mypy src/kompressor/
+# Run ty for type checking (checks src/ by default)
+uv run ty check
 ```
 
 ### Publishing
@@ -75,11 +82,22 @@ twine upload dist/*
 **CLI Layer (`cli.py`)**
 - Uses Click for command-line argument parsing
 - `kompressor()` - Main CLI command with all options
+- `-h` is aliased to `--help`
+- `--completions` writes a static bash completion script and exits (see `completions.py`)
 - `get_files()` - Callback to handle both file arguments and piped input from stdin
+- `wait_for_images()` - Collects results from worker futures and reports errors
 - Parallel processing using `concurrent.futures.ThreadPoolExecutor`
 - Two output modes: table (default) and JSON (`--table/--json`)
-- Progress bar rendering using Click's progressbar
+- Progress bar and ANSI cursor control are only used when stdout is a TTY, so
+  piped output contains no escape codes
 - `write_command()` - Writes the full kompressor command to `.kompressor-cmd` file in output directory
+
+**Completions (`completions.py`)**
+- Builds a standalone bash completion script from the Click command
+- Writes to `$XDG_DATA_HOME/bash-completion/completions/kompressor`, falling
+  back to `~/.local/share/...`
+- Warns when bash on `PATH` is older than 4.4 (the script uses `compopt` and
+  `complete -o nosort`); bash only, no zsh
 
 **Core Logic (`kompressor.py`)**
 - `Compress` class - Main workhorse that processes a single image
@@ -144,6 +162,6 @@ The `Compress.create_new_name()` and `Compress.make_filenames()` methods handle 
 
 - The `compress_avif()` method in `kompressor.py:198-207` is missing the `self.run_cmd(cmd)` call - this appears to be a bug
 - AVIF support requires the `pillow-avif-plugin` which wraps the format until official Pillow support is added
-- Error handling for missing external tools happens at runtime (subprocess errors)
+- Missing external tools raise `MissingExternalToolError`, which the CLI catches and reports (naming the tool) before exiting with status 1
 - Thread-safe directory creation uses `exist_ok=True` to handle race conditions
 - The package uses modern Python packaging with `pyproject.toml` and hatchling build backend

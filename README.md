@@ -30,7 +30,8 @@ formats are png, jpeg, webp and avif.
 
 Four command line tools are used for the actual compression,
 pngquant, jpegoptim, cwebp and avif, and exiftool is used to remove metadata.
-Kompressor assumes they exist and are on the PATH.
+Kompressor assumes they exist and are on the PATH.  If a required tool is
+missing, kompressor names it and exits with status 1.
 
 They can be installed with the following commands.
 
@@ -76,12 +77,12 @@ uv tool install ./dist/kompressor-XXXXX-py3-none-any.whl
 
 ### Output dir
 
-If the `--output` option is not used, the compressed image will be put in a
+If the `--output-dir` option is not used, the compressed image will be put in a
 dir called `kompressor` in the same dir as the source image.  If the dir
 doesn't exist, it will be created.  That means that if multiple images are
 specified in a dir tree, then there will be multiple `kompressor` dirs created.
 
-When using the `--output` option, the compressed dir will use that name.  If `.`
+When using the `--output-dir` option, the compressed dir will use that name.  If `.`
 is used, then the compressed images won't be put in a subdir but will be in the
 same dir as the source image.  In which case you will need to use the
 `--destination-rename` or the `--source-rename` option to avoid an error.
@@ -94,7 +95,7 @@ Files can be piped into kompressor using the `find` command.
 ``` bash
 find . -type f -name "*.png" | kompressor
 # or with options
-find . -type f -name "*.png" | kompressor --quality 50 --output . --source-rename "-ORIGINAL"
+find . -type f -name "*.png" | kompressor --quality 50 --output-dir . --source-rename "-ORIGINAL"
 ```
 
 ### Renaming
@@ -110,11 +111,31 @@ Eg, with an argument of `-ORIGINAL`, this file `image.jpg` would become
 
 ### Usage
 
-By default, if the `--output` option is not used, the compressed file
+By default, if the `--output-dir` option is not used, the compressed file
 will be put in a subdir called "kompressor" in the same dir as the
 source file.  It will be created if it doesn't exist.
 
 Supported formats: png, jpeg, webp and avif.
+
+### Options
+
+| Option | Description |
+| --- | --- |
+| `-h`, `--help` | Show help and exit. |
+| `--version` | Show the version and exit. |
+| `-o`, `--output-dir DIR` | Output directory name, default `kompressor`, relative to each source image. Use `.` for the source directory. |
+| `-q`, `--quality N` | Compression quality from 1 to 100, default 80. |
+| `-d`, `--destination-rename STR` | Add `STR` to the compressed image name. |
+| `-s`, `--source-rename STR` | Add `STR` to the source image name. |
+| `-c`, `--convert FORMAT` | Convert to `jpeg`, `png`, `webp`, or `avif`. |
+| `-x`, `--dimensions W,H` | Shrink to fit within `W,H` while keeping the aspect ratio. A single value sets the width. |
+| `--trim tN,rN,bN,lN` | Trim pixels from the top, right, bottom, and left. Fields are optional. |
+| `-e`, `--strip-exif` | Strip all EXIF metadata (experimental). |
+| `--slugify` / `--no-slugify` | Slugify new file names, default off. |
+| `--compress` / `--no-compress` | Enable or disable compression, default on. |
+| `--table` / `--json` | Output a table (default) or JSON. |
+| `--write-cmd` / `--no-write-cmd` | Write the command to `.kompressor-cmd` in the output dir, default on. |
+| `--completions` | Write a bash completion script and exit. |
 
 **Basic usage** — compress single or multiple images.  This will
 create the `kompressor` dir and put the compressed image in it.
@@ -144,16 +165,16 @@ kompressor --source-rename "-ORIGINAL" --destination-rename "-COMPRESSED" image.
 # original image:       ./image-ORIGINAL.png
 ```
 
-Setting the `--output` option to `.` will put the compressed image in
+Setting the `--output-dir` option to `.` will put the compressed image in
 the same dir as the source image.  If you don't specify a rename flag,
 you will get an error about the file already existing.
 
 ```bash
-kompressor --output . --source-rename "-ORIGINAL" image.png
+kompressor --output-dir . --source-rename "-ORIGINAL" image.png
 # new compressed image: ./image.png
 # original image:       ./image-ORIGINAL.png
 
-kompressor --output . --source-rename "-ORIGINAL" --destination-rename "-COMPRESSED" image.png
+kompressor --output-dir . --source-rename "-ORIGINAL" --destination-rename "-COMPRESSED" image.png
 # new compressed image: ./image-COMPRESSED.png
 # original image:       ./image-ORIGINAL.png
 ```
@@ -190,8 +211,8 @@ height, the aspect ratio is maintained.  Use a comma to separate the width & hei
 If only one value is specified, that will set the width.
 
 ```bash
-kompressor --resize 1000,1000 image.png
-kompressor --resize 1000 image.png
+kompressor --dimensions 1000,1000 image.png
+kompressor --dimensions 1000 image.png
 ```
 
 **Convert** — Convert the image to a different format.  Supported
@@ -209,12 +230,36 @@ kompressor --convert png image.jpg -o .
 ```
 
 
+### Completions
+
+Kompressor can write a bash completion script covering its options and
+image file arguments.
+
+```bash
+kompressor --completions
+```
+
+The script is written to
+`$XDG_DATA_HOME/bash-completion/completions/kompressor`, or
+`~/.local/share/bash-completion/completions/kompressor` when
+`$XDG_DATA_HOME` is unset.  The path is printed, along with a `source`
+command to enable completions in the current shell.  New bash shells load
+it automatically when [bash-completion](https://github.com/scop/bash-completion)
+2.x is installed.
+
+The generated script requires bash 4.4 or newer (it uses `compopt` and
+`complete -o nosort`).  Kompressor warns when the `bash` on `PATH` is
+older.  On macOS `/bin/bash` is 3.2 and the default shell is zsh, so
+install a newer bash (for example from Homebrew) to use completions;
+zsh is not covered.  The unsuffixed `kompressor` filename works with
+bash-completion, though versions 2.18 and newer prefer `kompressor.bash`.
+
 ### Output
 
 Output can be a table or json using the `--table` (default) or `--json` flag.
 
 ``` bash
-kompressor image-*.png -d '-NEW' -x 1000 1000
+kompressor image-*.png -d '-NEW' -x 1000,1000
 ```
 
 ```
@@ -291,6 +336,18 @@ kompressor image-{3,4}.png -x 100 100 --json | jq
 
 ### Development
 
+Development uses [uv](https://docs.astral.sh/uv/) and a `Makefile`:
+
+```bash
+make sync     # uv sync
+make fmt      # uv run ruff format .
+make lint     # uv run ruff check --fix .
+make type     # uv run ty check
+make test     # uv run pytest
+make check    # format check + lint + types + tests
+make install  # uv tool install --editable --force .
+```
+
 #### Run
 `uv run kompressor --help`
 
@@ -308,3 +365,4 @@ kompressor image-{3,4}.png -x 100 100 --json | jq
 #### Upload to pypi
 `twine upload --repository testpypi dist/*`<br>
 `twine upload dist/*`
+

@@ -1,10 +1,10 @@
 """Test CLI argument combinations and complex scenarios."""
 
-import pytest
-from pathlib import Path
-from PIL import Image
 from unittest.mock import Mock, patch
+
 from click.testing import CliRunner
+from PIL import Image
+
 from kompressor.cli import kompressor
 
 

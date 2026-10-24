@@ -1,21 +1,21 @@
 """Tests for core kompressor compression functionality."""
 
-import pytest
 import shutil
 import subprocess
 from pathlib import Path
-from unittest.mock import Mock, patch, MagicMock
+from unittest.mock import Mock, patch
+
+import pytest
+
 from kompressor.kompressor import (
     Compress,
-    ImageData,
-    humanize,
-    scale_image,
-    image_dimensions,
     convert_image,
-    trim_image,
+    humanize,
+    image_dimensions,
+    scale_image,
     strip_exif,
+    trim_image,
 )
-
 
 # ============================================================================
 # Phase 1: Critical Bugs Tests
@@ -101,7 +101,7 @@ def test_compress_convert_default_is_none(sample_png):
 
     # Should be None, not empty string
     assert compress.convert is None
-    assert compress.convert is not ""
+    assert compress.convert != ""
 
     # Type checking: should work with None
     if compress.convert:
@@ -122,7 +122,7 @@ def test_convert_image_only_deletes_after_success(sample_png, tmp_path):
     with patch("PIL.Image.open") as mock_open:
         # Simulate save failure
         mock_img = Mock()
-        mock_img.save.side_effect = IOError("Save failed")
+        mock_img.save.side_effect = OSError("Save failed")
         mock_img.__enter__ = Mock(return_value=mock_img)
         mock_img.__exit__ = Mock(return_value=False)
         mock_open.return_value = mock_img

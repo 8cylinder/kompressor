@@ -1,11 +1,11 @@
 """Tests for CLI interface."""
 
-import pytest
 from pathlib import Path
 from unittest.mock import Mock, patch
-from click.testing import CliRunner
-from kompressor.cli import kompressor, get_files, humanize
 
+from click.testing import CliRunner
+
+from kompressor.cli import get_files, kompressor
 
 # ============================================================================
 # Phase 1: Critical Bugs Tests
@@ -101,7 +101,7 @@ def test_resize_with_only_width(sample_png, tmp_path):
         MockCompress.return_value = mock_instance
 
         # Specify only width
-        result = runner.invoke(
+        runner.invoke(
             kompressor, [str(sample_png), "-o", str(output_dir), "--dimensions", "100"]
         )
 
@@ -168,7 +168,7 @@ def test_kompressor_basic_compression(sample_png, tmp_path):
         )
         MockCompress.return_value = mock_instance
 
-        result = runner.invoke(
+        runner.invoke(
             kompressor, [str(sample_png), "-o", str(output_dir), "--quality", "80"]
         )
 

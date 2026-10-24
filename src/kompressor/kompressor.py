@@ -1,23 +1,33 @@
+import logging
 import pathlib
-from pathlib import Path
 import shutil
 import subprocess
 from dataclasses import dataclass
-from PIL import Image
+from pathlib import Path
 from pprint import pprint as pp  # noqa: F401
-import logging
-from slugify import slugify
 
 # This is a plugin that adds support for AVIF files until official support has been added
 # https://github.com/python-pillow/Pillow/pull/5201
 import pillow_avif  # noqa: F401
-
+from PIL import Image
+from slugify import slugify
 
 # Suppress the exifread warning
 # https://github.com/ianare/exif-py/issues/167#issuecomment-1359251424
 logging.getLogger("exifread").setLevel(logging.ERROR)
 
 # from IPython.core.debugger import set_trace; set_trace()
+
+
+class MissingExternalToolError(RuntimeError):
+    """Raised when an external command-line tool is not installed."""
+
+    def __init__(self, tool: str) -> None:
+        self.tool = tool
+        super().__init__(
+            f"Required external tool '{tool}' was not found on PATH.\n"
+            "Install it and try again (see the README Requirements section)."
+        )
 
 
 @dataclass
@@ -62,10 +72,8 @@ def humanize(size: int) -> str:
 def scale_image(image: Path, max_width: int, max_height: int) -> tuple[int, int]:
     """Resize an image to fit within max_width and max_height
     while maintaining aspect ratio."""
-    original_size: tuple[int, int]
     new_size: tuple[int, int]
     with Image.open(image) as img:
-        original_size = img.size
         # Calculate the new size preserving the aspect ratio
         img.thumbnail((max_width, max_height))
         new_size = img.size
@@ -106,7 +114,10 @@ def trim_image(image: Path, trim: dict[str, int]) -> tuple[int, int]:
 
 def strip_exif(image: Path) -> bool:
     cmd = ["exiftool", "-overwrite_original_in_place", "-all=", str(image)]
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True)
+    except FileNotFoundError as e:
+        raise MissingExternalToolError(cmd[0]) from e
     metadata_removed = False
     if "1 image files updated" in result.stdout:
         metadata_removed = True
@@ -208,7 +219,10 @@ class Compress:
     @staticmethod
     def run_cmd(cmd: list[str]) -> None:
         cmd = [str(i) for i in cmd]
-        subprocess.run(cmd, capture_output=True, check=True)
+        try:
+            subprocess.run(cmd, capture_output=True, check=True)
+        except FileNotFoundError as e:
+            raise MissingExternalToolError(cmd[0]) from e
 
     def create_new_name(self, dest_dir: Path, suffix: str) -> Path:
         name = self.source_image

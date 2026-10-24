@@ -1,10 +1,9 @@
 """Pytest fixtures for kompressor tests."""
 
-import pytest
-from pathlib import Path
-from PIL import Image
-import shutil
 from unittest.mock import Mock, patch
+
+import pytest
+from PIL import Image
 
 
 @pytest.fixture

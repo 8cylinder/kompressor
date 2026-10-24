@@ -1,18 +1,18 @@
-import sys
-import os
-import click
+import concurrent.futures
+import json
 import pathlib
 import re
-from pathlib import Path
-import concurrent.futures
-from pprint import pprint as pp  # noqa: F401
 import shutil
-import json
-from .kompressor import Compress
-from .kompressor import ImageData
-from .kompressor import humanize
+import sys
+from collections.abc import Iterable
+from pathlib import Path
+from pprint import pprint as pp  # noqa: F401
 from typing import Any
 
+import click
+
+from .completions import install as install_completions
+from .kompressor import Compress, ImageData, MissingExternalToolError, humanize
 
 QUALITY = 80
 BAR = " | "
@@ -37,6 +37,14 @@ def get_files(ctx: Any, param: Any, value: str) -> list[pathlib.Path] | str:
             param_name = param.name.upper()
             raise click.UsageError(f"Missing argument '{param_name}...'.", ctx=ctx)
         return value
+
+
+def write_completions(ctx: click.Context, param: click.Parameter, value: bool) -> None:
+    """Write the bash completion script and exit."""
+    if not value or ctx.resilient_parsing:
+        return
+    install_completions(ctx.command)
+    ctx.exit()
 
 
 CONTEXT_SETTINGS = {
@@ -121,6 +129,14 @@ CONTEXT_SETTINGS = {
     default=True,
     help="Write the command used to run kompressor to a file in the output dir.  Default: yes.",
 )
+@click.option(
+    "--completions",
+    is_flag=True,
+    is_eager=True,
+    expose_value=False,
+    callback=write_completions,
+    help="Write a bash completion script and exit.",
+)
 @click.version_option()
 def kompressor(
     source: tuple[pathlib.Path, ...],
@@ -176,6 +192,12 @@ def kompressor(
         if file.suffix.lower() in image_types:
             image_files.append(file)
 
+    if not image_files:
+        raise click.UsageError(
+            "No supported image files were provided. "
+            "Supported formats: png, jpeg, webp, avif."
+        )
+
     longest_filename: int = 0
     for f in image_files:
         if len(f.name) > longest_filename:
@@ -217,38 +239,24 @@ def kompressor(
             future = executor.submit(image.compress)
             futures.append(future)
 
-        images_data = []
-        with click.progressbar(
-            futures,
-            show_percent=False,
-            width=0,
-            fill_char=click.style("■", fg=(165, 152, 250)),
-            empty_char=click.style("■", fg=(32, 35, 102)),
-            bar_template="%(bar)s",
-        ) as bar:
-            for future in bar:
-                try:
-                    image_data = future.result()
-                except FileNotFoundError as e:
-                    click.secho(f"File not found: {e}", fg="red")
-                    sys.exit(1)
-                except shutil.SameFileError as e:
-                    click.secho(f"{e}", fg="red")
-                    click.secho(
-                        'Try renaming the source image with the "-s" option.',
-                        fg="bright_red",
-                    )
-                    sys.exit(1)
-                except OSError as e:
-                    click.secho(e, fg="red")
-                    sys.exit(1)
-
-                images_data.append(image_data)
+        if sys.stdout.isatty():
+            with click.progressbar(
+                futures,
+                show_percent=False,
+                width=0,
+                fill_char=click.style("■", fg=(165, 152, 250)),
+                empty_char=click.style("■", fg=(32, 35, 102)),
+                bar_template="%(bar)s",
+            ) as bar:
+                images_data = wait_for_images(bar)
+        else:
+            images_data = wait_for_images(futures)
 
         if table:
-            sys.stdout.write("\033[1A")  # Move cursor up one line
-            sys.stdout.write(" " * os.get_terminal_size().columns)  # Clear line
-            sys.stdout.write("\033[1A")  # Move cursor up one line
+            if sys.stdout.isatty():
+                sys.stdout.write("\033[1A")  # Move cursor up one line
+                sys.stdout.write(" " * shutil.get_terminal_size().columns)  # Clear line
+                sys.stdout.write("\033[1A")  # Move cursor up one line
             print()
             table_data, column_widths = display_info(images_data, strip_exif)
             print_table(table_data, column_widths)
@@ -260,9 +268,40 @@ def kompressor(
             write_command(cmd_write_dir)
 
 
+def wait_for_images(
+    futures: Iterable[concurrent.futures.Future[ImageData]],
+) -> list[ImageData]:
+    """Collect compression results, exiting with a message on failure."""
+    images_data: list[ImageData] = []
+    for future in futures:
+        try:
+            image_data = future.result()
+        except FileNotFoundError as e:
+            click.secho(f"File not found: {e}", fg="red")
+            sys.exit(1)
+        except shutil.SameFileError as e:
+            click.secho(f"{e}", fg="red")
+            click.secho(
+                'Try renaming the source image with the "-s" option.',
+                fg="bright_red",
+            )
+            sys.exit(1)
+        except MissingExternalToolError as e:
+            click.secho(str(e), fg="red")
+            sys.exit(1)
+        except OSError as e:
+            click.secho(e, fg="red")
+            sys.exit(1)
+
+        images_data.append(image_data)
+
+    return images_data
+
+
 def write_command(output_dir: Path) -> None:
     """Write the command used to run kompressor to a file."""
     cmd_file = output_dir / ".kompressor-cmd"
+    output_dir.mkdir(parents=True, exist_ok=True)
     cmd = " ".join(sys.argv)
     with open(cmd_file, "w") as f:
         f.write(cmd)
@@ -306,7 +345,13 @@ def display_info(
             round(image_data.compressed_size * 100 / image_data.original_size, 0)
         )
         source_name = snip(image_data.source_image.name, 30, 0.3)
-        compressed_partial_path = image_data.compressed_image.relative_to(current_dir)
+        try:
+            compressed_partial_path = image_data.compressed_image.relative_to(
+                current_dir
+            )
+        except ValueError:
+            # The output dir can be outside the current directory.
+            compressed_partial_path = image_data.compressed_image
         compressed_name = f"{compressed_partial_path.parent}/{snip(compressed_partial_path.name, 30, 0.3)}"
 
         text = [
