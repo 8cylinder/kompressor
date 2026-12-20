@@ -1,4 +1,4 @@
-.PHONY: sync fmt lint type test check install
+.PHONY: sync fmt lint type test check install install-completions
 
 sync:
 	uv sync
@@ -23,3 +23,7 @@ check:
 
 install:
 	uv tool install --editable --force .
+	$(MAKE) install-completions
+
+install-completions:
+	uv run kompressor --completions

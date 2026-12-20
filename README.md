@@ -236,23 +236,23 @@ Kompressor can write a bash completion script covering its options and
 image file arguments.
 
 ```bash
-kompressor --completions
+make install-completions
 ```
 
-The script is written to
-`$XDG_DATA_HOME/bash-completion/completions/kompressor`, or
-`~/.local/share/bash-completion/completions/kompressor` when
-`$XDG_DATA_HOME` is unset.  The path is printed, along with a `source`
-command to enable completions in the current shell.  New bash shells load
-it automatically when [bash-completion](https://github.com/scop/bash-completion)
-2.x is installed.
+This writes `kompressor.bash` to the first
+`BASH_COMPLETION_USER_DIR` entry's `completions` directory, otherwise to
+`$XDG_DATA_HOME/bash-completion/completions/kompressor.bash`, or
+`~/.local/share/bash-completion/completions/kompressor.bash`.  The path is
+printed to stdout, and a `source` command for the current shell is printed
+to stderr.  New bash shells load the script automatically when
+[bash-completion](https://github.com/scop/bash-completion) is installed.
+`make install` runs `make install-completions` automatically.
 
 The generated script requires bash 4.4 or newer (it uses `compopt` and
-`complete -o nosort`).  Kompressor warns when the `bash` on `PATH` is
-older.  On macOS `/bin/bash` is 3.2 and the default shell is zsh, so
+`complete -o nosort`).  Kompressor warns when `bash` is missing from
+`PATH`.  On macOS `/bin/bash` is 3.2 and the default shell is zsh, so
 install a newer bash (for example from Homebrew) to use completions;
-zsh is not covered.  The unsuffixed `kompressor` filename works with
-bash-completion, though versions 2.18 and newer prefer `kompressor.bash`.
+zsh is not covered.
 
 ### Output
 

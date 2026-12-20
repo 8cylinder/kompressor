@@ -1,4 +1,5 @@
 import concurrent.futures
+import importlib.metadata
 import json
 import pathlib
 import re
@@ -11,7 +12,7 @@ from typing import Any
 
 import click
 
-from .completions import install as install_completions
+from .completions import install_bash_completion
 from .kompressor import Compress, ImageData, MissingExternalToolError, humanize
 
 QUALITY = 80
@@ -39,11 +40,22 @@ def get_files(ctx: Any, param: Any, value: str) -> list[pathlib.Path] | str:
         return value
 
 
+def _version() -> str:
+    """Return the installed kompressor version."""
+    try:
+        return importlib.metadata.version("kompressor")
+    except importlib.metadata.PackageNotFoundError:
+        return "0.0.0"
+
+
 def write_completions(ctx: click.Context, param: click.Parameter, value: bool) -> None:
     """Write the bash completion script and exit."""
     if not value or ctx.resilient_parsing:
         return
-    install_completions(ctx.command)
+    try:
+        install_bash_completion(ctx.command, "kompressor", _version())
+    except OSError as exc:
+        raise click.ClickException(str(exc)) from exc
     ctx.exit()
 
 

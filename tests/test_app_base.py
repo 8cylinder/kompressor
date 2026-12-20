@@ -1,5 +1,6 @@
 """Tests for the app-base requirements: help, completions, and pipe output."""
 
+import shlex
 import subprocess
 from unittest.mock import Mock, patch
 
@@ -20,17 +21,36 @@ def test_dash_h_shows_help():
 def test_completions_writes_script_to_xdg_data_home(tmp_path):
     data_home = tmp_path / "xdg"
     result = CliRunner().invoke(
-        kompressor, ["--completions"], env={"XDG_DATA_HOME": str(data_home)}
+        kompressor,
+        ["--completions"],
+        env={
+            "XDG_DATA_HOME": str(data_home),
+            "BASH_COMPLETION_USER_DIR": "",
+        },
     )
 
     assert result.exit_code == 0
-    script = data_home / "bash-completion" / "completions" / "kompressor"
+    script = data_home / "bash-completion" / "completions" / "kompressor.bash"
     assert script.is_file()
     assert str(script) in result.output
     assert f"source {script}" in result.output
 
 
+def test_completions_uses_bash_completion_user_dir(tmp_path):
+    result = CliRunner().invoke(
+        kompressor,
+        ["--completions"],
+        env={"BASH_COMPLETION_USER_DIR": str(tmp_path / "user")},
+    )
+
+    assert result.exit_code == 0
+    script = tmp_path / "user" / "completions" / "kompressor.bash"
+    assert script.is_file()
+    assert str(script) in result.output
+
+
 def test_completions_falls_back_to_local_share(tmp_path, monkeypatch):
+    monkeypatch.delenv("BASH_COMPLETION_USER_DIR", raising=False)
     monkeypatch.delenv("XDG_DATA_HOME", raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
 
@@ -38,19 +58,20 @@ def test_completions_falls_back_to_local_share(tmp_path, monkeypatch):
 
     assert result.exit_code == 0
     script = tmp_path / ".local" / "share" / "bash-completion" / "completions"
-    assert (script / "kompressor").is_file()
+    assert (script / "kompressor.bash").is_file()
 
 
 def test_completion_script_is_valid_bash():
-    script = completions.build_script(kompressor, app_name="kompressor-test")
+    script = completions.generate_bash(kompressor, "kompressor-test", "0.3.0")
 
     assert (
-        "complete -o nosort -F _kompressor_test_completions kompressor-test" in script
+        "complete -o nosort -o bashdefault -o default "
+        "-F _kompressor_test_complete kompressor-test" in script
     )
     assert "compopt" in script
     assert "--convert" in script
     assert "jpeg png webp avif" in script
-    assert "-h --help" in script or "--help -h" in script
+    assert " -h " in script and " --help " in script
 
     result = subprocess.run(
         ["bash", "-n"], input=script, capture_output=True, text=True, check=False
@@ -58,18 +79,56 @@ def test_completion_script_is_valid_bash():
     assert result.returncode == 0, result.stderr
 
 
-def test_completions_warns_about_old_bash(tmp_path, monkeypatch):
-    monkeypatch.setattr(completions, "bash_version", lambda: (3, 2))
+def test_completion_suggests_options_and_choice_values(tmp_path):
+    script = tmp_path / "kompressor.bash"
+    script.write_text(
+        completions.generate_bash(kompressor, "kompressor", "0.3.0"),
+        encoding="utf-8",
+    )
+
+    def complete(words):
+        quoted = " ".join(shlex.quote(word) for word in words)
+        command = f"""
+        source {shlex.quote(str(script))}
+        COMP_WORDS=({quoted})
+        COMP_CWORD={len(words) - 1}
+        COMPREPLY=()
+        cur="${{COMP_WORDS[COMP_CWORD]}}"
+        prev="${{COMP_WORDS[COMP_CWORD-1]}}"
+        _kompressor_complete kompressor "$cur" "$prev"
+        printf '%s\\n' "${{COMPREPLY[@]}}"
+        """
+        result = subprocess.run(
+            ["bash", "-c", command],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout.splitlines()
+
+    assert "--convert" in complete(["kompressor", "--conv"])
+    assert set(complete(["kompressor", "--convert", ""])) == {
+        "jpeg",
+        "png",
+        "webp",
+        "avif",
+    }
+    assert complete(["kompressor", "--convert=w"]) == ["--convert=webp"]
+    assert complete(["kompressor", "--convert", "web"]) == ["webp"]
+
+
+def test_completions_warns_about_missing_bash(tmp_path, monkeypatch):
+    monkeypatch.setattr(completions.shutil, "which", lambda _name: None)
 
     result = CliRunner().invoke(
-        kompressor, ["--completions"], env={"XDG_DATA_HOME": str(tmp_path)}
+        kompressor,
+        ["--completions"],
+        env={"XDG_DATA_HOME": str(tmp_path), "BASH_COMPLETION_USER_DIR": ""},
     )
 
     assert result.exit_code == 0
-    assert "3.2" in result.output
-    assert "4.4" in result.output
-    assert "macOS" in result.output
-    assert "zsh" in result.output
+    assert "bash was not found" in result.output
 
 
 def test_table_output_has_no_ansi_when_piped(tmp_path, monkeypatch):
