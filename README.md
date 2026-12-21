@@ -49,6 +49,9 @@ It can be installed with pipx or curl.  See the [UV install
 docs](https://docs.astral.sh/uv/getting-started/installation/) for
 more info.
 
+[gitleaks](https://github.com/gitleaks/gitleaks#installing) 8.19 or newer is
+needed to commit.
+
 
 ### Installation
 
@@ -340,13 +343,23 @@ Development uses [uv](https://docs.astral.sh/uv/) and a `Makefile`:
 
 ```bash
 make sync     # uv sync
+make hooks    # install the git hook that blocks secrets
 make fmt      # uv run ruff format .
 make lint     # uv run ruff check --fix .
 make type     # uv run ty check
 make test     # uv run pytest
+make secrets  # scan the repository history for secrets
 make check    # format check + lint + types + tests
 make install  # uv tool install --editable --force .
 ```
+
+`make hooks` sets `core.hooksPath` to `.githooks`; run it once per clone. The
+hook refuses commits when gitleaks is missing or older than 8.19. Commit with
+`git commit --no-verify` to bypass it. CI runs `make secrets`, so a bypassed
+secret is still caught before it reaches the default branch.
+
+`make secrets` scans the repository history with gitleaks and needs `gitleaks`
+on `PATH`.
 
 #### Run
 `uv run kompressor --help`
