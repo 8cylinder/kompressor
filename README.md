@@ -137,6 +137,7 @@ Supported formats: png, jpeg, webp and avif.
 | `--slugify` / `--no-slugify` | Slugify new file names, default off. |
 | `--compress` / `--no-compress` | Enable or disable compression, default on. |
 | `--table` / `--json` | Output a table (default) or JSON. |
+| `-p`, `--progress` | Show a progress bar in the terminal. Off by default and always hidden when output is redirected. |
 | `--write-cmd` / `--no-write-cmd` | Write the command to `.kompressor-cmd` in the output dir, default on. |
 | `--completions` | Write a bash completion script and exit. |
 

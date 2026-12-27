@@ -2,8 +2,10 @@
 
 import shlex
 import subprocess
+import sys
 from unittest.mock import Mock, patch
 
+import pytest
 from click.testing import CliRunner
 from PIL import Image
 
@@ -129,6 +131,30 @@ def test_completions_warns_about_missing_bash(tmp_path, monkeypatch):
 
     assert result.exit_code == 0
     assert "bash was not found" in result.output
+
+
+@pytest.mark.parametrize(
+    "args, is_tty, show_progress",
+    [
+        ([], True, False),
+        (["-p"], True, True),
+        (["--progress"], True, True),
+        (["--progress"], False, False),
+    ],
+)
+def test_progress_requires_flag_and_terminal(
+    sample_png, monkeypatch, capsys, args, is_tty, show_progress
+):
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: is_tty)
+    kompressor.main(
+        [str(sample_png), "--no-compress", "--no-write-cmd", *args],
+        standalone_mode=False,
+    )
+
+    output = capsys.readouterr().out
+    assert sample_png.name in output
+    assert ("■" in output) is show_progress
+    assert ("\x1b[1A" in output) is show_progress
 
 
 def test_table_output_has_no_ansi_when_piped(tmp_path, monkeypatch):

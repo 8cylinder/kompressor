@@ -118,6 +118,12 @@ CONTEXT_SETTINGS = {
     help="Output format as a table or json, default: table.",
 )
 @click.option(
+    "--progress",
+    "-p",
+    is_flag=True,
+    help="Show a progress bar when writing to a terminal.",
+)
+@click.option(
     "--trim",
     help='Trim pixels from the edges of the image.  Format (top, right, bottom, left): "tX,rX,bX,lX".  Not all four fields are required, eg: "t1,r10',
 )
@@ -159,6 +165,7 @@ def kompressor(
     convert: str | None,
     size: str | None,
     table: bool,
+    progress: bool,
     trim: str | None,
     strip_exif: bool,
     compress: bool,
@@ -251,7 +258,8 @@ def kompressor(
             future = executor.submit(image.compress)
             futures.append(future)
 
-        if sys.stdout.isatty():
+        show_progress = progress and sys.stdout.isatty()
+        if show_progress:
             with click.progressbar(
                 futures,
                 show_percent=False,
@@ -265,7 +273,7 @@ def kompressor(
             images_data = wait_for_images(futures)
 
         if table:
-            if sys.stdout.isatty():
+            if show_progress:
                 sys.stdout.write("\033[1A")  # Move cursor up one line
                 sys.stdout.write(" " * shutil.get_terminal_size().columns)  # Clear line
                 sys.stdout.write("\033[1A")  # Move cursor up one line
